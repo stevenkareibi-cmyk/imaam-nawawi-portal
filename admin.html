@@ -76,6 +76,26 @@
     </div>
     <div id="codeMsg" class="msg"></div>
   </section>
+
+  <section id="uploadBox" class="card hidden">
+    <h2 style="margin:0 0 8px;font-size:1.3rem">Upload a learning file</h2>
+    <form id="uploadForm">
+      <label for="upTitle">Title</label>
+      <input id="upTitle" required placeholder="e.g. Fractions revision notes">
+      <label for="upClass">Class</label>
+      <select id="upClass"><option>P1</option><option>P2</option><option>P3</option><option>P4</option><option>P5</option><option>P6</option><option>P7</option><option>All classes</option></select>
+      <label for="upSubject">Subject</label>
+      <select id="upSubject"><option>English</option><option>Mathematics</option><option>Science</option><option>Social Studies</option><option>IRE</option><option>Arabic</option></select>
+      <label for="upKind">Type</label>
+      <select id="upKind"><option value="lesson_notes">Lesson notes</option><option value="revision">Revision</option><option value="trial_test">Trial test</option><option value="assignment">Assignment</option><option value="audio_lesson">Audio lesson</option></select>
+      <label for="upDesc">Short description (optional)</label>
+      <input id="upDesc">
+      <label for="upFile">File (PDF, Word or audio, up to 50 MB)</label>
+      <input id="upFile" type="file" accept=".pdf,.doc,.docx,.mp3,.m4a,.wav" required>
+      <button id="upBtn" type="submit">Upload file</button>
+    </form>
+    <div id="upMsg" class="msg"></div>
+  </section>
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -94,6 +114,7 @@
     const { data } = await db.auth.getSession();
     show("signinBox", !data.session);
     show("codeBox", !!data.session);
+    show("uploadBox", !!data.session);
   }
 
   $("signInBtn").addEventListener("click", async () => {
@@ -168,6 +189,55 @@
   });
 
   $("nextBtn").addEventListener("click", () => { show("result", false); $("copyBtn").textContent = "Copy code"; });
+
+  $("uploadForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const file = $("upFile").files[0];
+    if (!file) return;
+    if (file.size > 50 * 1024 * 1024) {
+      $("upMsg").textContent = "This file is larger than 50 MB.";
+      $("upMsg").className = "msg error";
+      return;
+    }
+    $("upBtn").disabled = true;
+    $("upMsg").textContent = "Uploading...";
+    $("upMsg").className = "msg";
+    try {
+      const { data: sess } = await db.auth.getSession();
+      if (!sess.session) throw new Error("Please sign in again.");
+      const res = await fetch(CREATE_CODE_URL, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": "Bearer " + sess.session.access_token,
+          "apikey": SUPABASE_ANON_KEY,
+        },
+        body: JSON.stringify({
+          action: "prepare-upload",
+          title: $("upTitle").value,
+          className: $("upClass").value,
+          subject: $("upSubject").value,
+          kind: $("upKind").value,
+          description: $("upDesc").value,
+          fileName: file.name,
+        }),
+      });
+      const out = await res.json();
+      if (!res.ok) throw new Error(out.error || "Could not prepare the upload.");
+      const { error } = await db.storage
+        .from("resources")
+        .uploadToSignedUrl(out.path, out.token, file, { contentType: file.type || "application/octet-stream" });
+      if (error) throw new Error("Upload failed: " + error.message);
+      $("upMsg").textContent = "Uploaded. Learners in " + $("upClass").value + " can now open it after signing in.";
+      $("upMsg").className = "msg ok";
+      $("uploadForm").reset();
+    } catch (err) {
+      $("upMsg").textContent = err.message;
+      $("upMsg").className = "msg error";
+    } finally {
+      $("upBtn").disabled = false;
+    }
+  });
 
   refreshView();
 </script>

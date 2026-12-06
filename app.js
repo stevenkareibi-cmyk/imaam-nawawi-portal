@@ -23,6 +23,16 @@ $$('.tabs').forEach(tabset => tabset.addEventListener('click', e => {
  $('#loginId').placeholder=mode==='school'?'e.g. INP/2026/001':mode==='external'?'e.g. EXT/2026/001':'Staff ID';
  $('#loginMsg').textContent=mode==='external'?'External learners: contact the school to receive your access code after payment.':'';
 }));
+async function loadMyResources(){
+  const res = await fetch(LOGIN_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'apikey': PUBLIC_KEY, 'Authorization': 'Bearer ' + PUBLIC_KEY },
+    body: JSON.stringify({ action: 'my-resources', admissionNumber: currentUser.id, code: currentUser.code })
+  });
+  const out = await res.json();
+  if (!res.ok) throw new Error(out.error || 'Could not load materials.');
+  resources = out.resources;
+}
 const LOGIN_URL='https://nyzplzcvefshkqtvmkhk.supabase.co/functions/v1/dynamic-task';
 const PUBLIC_KEY='sb_publishable_g9pcf63ZNtVjAWRgqzOiGA_Lsz3VNz4';
 $('#loginForm').addEventListener('submit', async e => {
@@ -39,7 +49,7 @@ $('#loginForm').addEventListener('submit', async e => {
     });
     const out = await res.json();
     if (!res.ok) throw new Error(out.error || 'Sign-in failed.');
-    const user = { id: out.admissionNumber, name: out.name, className: out.className, type: out.accountType, role: 'learner' };
+    const user = { id: out.admissionNumber, code, name: out.name, className: out.className, type: out.accountType, role: 'learner' };
     currentUser = user;
     $('#loginMsg').textContent = '';
     $('#loginCode').value = '';
@@ -50,7 +60,7 @@ $('#loginForm').addEventListener('submit', async e => {
     $('#dashboardBtn').hidden = false; $('#signOutBtn').hidden = false;
     $('#staffPanel').classList.add('hidden'); $('#learnerTools').classList.remove('hidden');
     $('#roleLabel').textContent = 'LEARNER DASHBOARD';
-    renderResources(); renderQuizzes(); renderQuestions();
+    await loadMyResources().catch(() => {}); renderResources(); renderQuizzes(); renderQuestions();
     $('#learnerPanel').scrollIntoView({ behavior: 'smooth' });
   } catch (err) {
     $('#loginMsg').textContent = err.message;
