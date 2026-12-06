@@ -23,15 +23,38 @@ $$('.tabs').forEach(tabset => tabset.addEventListener('click', e => {
  $('#loginId').placeholder=mode==='school'?'e.g. INP/2026/001':mode==='external'?'e.g. EXT/2026/001':'Staff ID';
  $('#loginMsg').textContent=mode==='external'?'External learners: contact the school to receive your access code after payment.':'';
 }));
-$('#loginForm').addEventListener('submit',e=>{
- e.preventDefault(); const id=$('#loginId').value.trim().toUpperCase(),code=$('#loginCode').value.trim();
- const user=[...demoUsers,...codes].find(x=>x.id.toUpperCase()===id&&x.code===code&&x.type===mode);
- if(!user){$('#loginMsg').textContent='Demo login not recognised. Check the demonstration credentials or contact the school administrator.';return;}
- currentUser=user; $('#personName').textContent=user.name; $('#personMeta').textContent=user.role==='staff'?'Staff demonstration account':`Learner ID: ${user.id}`; $('#classBadge').textContent=user.className;
- $('#learnerPanel').classList.remove('hidden'); $('#dashboardBtn').hidden=false; $('#signOutBtn').hidden=false;
- $('#staffPanel').classList.toggle('hidden',user.role!=='staff'); $('#learnerTools').classList.toggle('hidden',user.role==='staff');
- $('#roleLabel').textContent=user.role==='staff'?'STAFF CONTROL PANEL':'LEARNER DASHBOARD';
- renderResources();renderQuizzes();renderQuestions();$('#learnerPanel').scrollIntoView({behavior:'smooth'});
+const LOGIN_URL='https://nyzplzcvefshkqtvmkhk.supabase.co/functions/v1/dynamic-task';
+const PUBLIC_KEY='sb_publishable_g9pcf63ZNtVjAWRgqzOiGA_Lsz3VNz4';
+$('#loginForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (mode === 'staff') { $('#loginMsg').textContent = 'Staff sign-in is on the admin page.'; return; }
+  const id = $('#loginId').value.trim();
+  const code = $('#loginCode').value.trim();
+  $('#loginMsg').textContent = 'Checking...';
+  try {
+    const res = await fetch(LOGIN_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'apikey': PUBLIC_KEY, 'Authorization': 'Bearer ' + PUBLIC_KEY },
+      body: JSON.stringify({ action: 'learner-login', admissionNumber: id, code })
+    });
+    const out = await res.json();
+    if (!res.ok) throw new Error(out.error || 'Sign-in failed.');
+    const user = { id: out.admissionNumber, name: out.name, className: out.className, type: out.accountType, role: 'learner' };
+    currentUser = user;
+    $('#loginMsg').textContent = '';
+    $('#loginCode').value = '';
+    $('#personName').textContent = user.name;
+    $('#personMeta').textContent = 'Learner ID: ' + user.id;
+    $('#classBadge').textContent = user.className;
+    $('#learnerPanel').classList.remove('hidden');
+    $('#dashboardBtn').hidden = false; $('#signOutBtn').hidden = false;
+    $('#staffPanel').classList.add('hidden'); $('#learnerTools').classList.remove('hidden');
+    $('#roleLabel').textContent = 'LEARNER DASHBOARD';
+    renderResources(); renderQuizzes(); renderQuestions();
+    $('#learnerPanel').scrollIntoView({ behavior: 'smooth' });
+  } catch (err) {
+    $('#loginMsg').textContent = err.message;
+  }
 });
 function signOut(){currentUser=null;$('#learnerPanel').classList.add('hidden');$('#dashboardBtn').hidden=true;$('#signOutBtn').hidden=true;$('#resourceGrid').innerHTML='<div class="empty-state">Sign in to view learning resources.</div>';$('#quizList').innerHTML='<div class="empty-state">Sign in to access practice activities.</div>';$('#access').scrollIntoView({behavior:'smooth'});}
 $('#signOutBtn').addEventListener('click',signOut);$('#dashboardBtn').addEventListener('click',()=>$('#learnerPanel').scrollIntoView({behavior:'smooth'}));
