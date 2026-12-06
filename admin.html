@@ -96,6 +96,14 @@
     </form>
     <div id="upMsg" class="msg"></div>
   </section>
+
+  <section id="questionsBox" class="card hidden">
+    <h2 style="margin:0 0 4px;font-size:1.3rem">Learner questions</h2>
+    <p class="hint">Answer what learners have asked. They see your reply after signing in.</p>
+    <button id="qRefresh" type="button" class="secondary">Refresh questions</button>
+    <div id="qMsg" class="msg"></div>
+    <div id="qList"></div>
+  </section>
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -115,6 +123,8 @@
     show("signinBox", !data.session);
     show("codeBox", !!data.session);
     show("uploadBox", !!data.session);
+    show("questionsBox", !!data.session);
+    if (data.session) loadQuestions();
   }
 
   $("signInBtn").addEventListener("click", async () => {
@@ -238,6 +248,64 @@
       $("upBtn").disabled = false;
     }
   });
+
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  async function adminCall(payload) {
+    const { data: sess } = await db.auth.getSession();
+    if (!sess.session) throw new Error("Please sign in again.");
+    const res = await fetch(CREATE_CODE_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + sess.session.access_token, "apikey": SUPABASE_ANON_KEY },
+      body: JSON.stringify(payload),
+    });
+    const out = await res.json();
+    if (!res.ok) throw new Error(out.error || "Something went wrong.");
+    return out;
+  }
+
+  async function loadQuestions() {
+    try {
+      const out = await adminCall({ action: "list-questions" });
+      renderAdminQuestions(out.questions);
+      $("qMsg").textContent = "";
+    } catch (err) {
+      $("qMsg").textContent = err.message;
+      $("qMsg").className = "msg error";
+    }
+  }
+
+  function renderAdminQuestions(list) {
+    const box = $("qList");
+    if (!list.length) { box.innerHTML = '<p class="hint">No questions yet.</p>'; return; }
+    box.innerHTML = list.map((q) => {
+      const answered = (q.teacher_answers || []).length > 0;
+      const prev = (q.teacher_answers || []).map((x) => esc(x.answer_text)).join("<br>");
+      return `<div style="border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:12px">` +
+        `<b>${esc(q.learner_name)}</b> · ${esc(q.class_name)} · ${esc(q.subject)}<br>` +
+        `<span class="hint">ID: ${esc(q.admission_number)} · ${answered ? "Answered" : "Open"}</span>` +
+        `<p>${esc(q.question_text)}</p>` +
+        (prev ? `<p class="hint"><b>Your answer:</b> ${prev}</p>` : "") +
+        `<textarea rows="3" data-qid="${esc(q.id)}" placeholder="Type your answer" style="width:100%;font-size:17px;padding:10px;border:1px solid var(--line);border-radius:10px"></textarea>` +
+        `<button type="button" data-send="${esc(q.id)}" style="margin-top:8px">Send answer</button></div>`;
+    }).join("");
+    box.querySelectorAll("[data-send]").forEach((btn) => btn.addEventListener("click", async () => {
+      const id = btn.dataset.send;
+      const ta = box.querySelector(`textarea[data-qid="${id}"]`);
+      const text = ta.value.trim();
+      if (!text) { alert("Type an answer first."); return; }
+      btn.disabled = true;
+      try {
+        await adminCall({ action: "answer-question", questionId: id, answer: text });
+        await loadQuestions();
+      } catch (err) {
+        alert(err.message);
+        btn.disabled = false;
+      }
+    }));
+  }
+
+  $("qRefresh").addEventListener("click", loadQuestions);
 
   refreshView();
 </script>

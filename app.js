@@ -60,7 +60,7 @@ $('#loginForm').addEventListener('submit', async e => {
     $('#dashboardBtn').hidden = false; $('#signOutBtn').hidden = false;
     $('#staffPanel').classList.add('hidden'); $('#learnerTools').classList.remove('hidden');
     $('#roleLabel').textContent = 'LEARNER DASHBOARD';
-    await loadMyResources().catch(() => {}); renderResources(); renderQuizzes(); renderQuestions();
+    await loadMyResources().catch(() => {}); renderResources(); renderQuizzes(); loadMyQuestions().catch(() => {});
     $('#learnerPanel').scrollIntoView({ behavior: 'smooth' });
   } catch (err) {
     $('#loginMsg').textContent = err.message;
@@ -93,12 +93,47 @@ $('#codeForm').addEventListener('submit',e=>{
  codes.push(item);$('#generatedCode').classList.remove('hidden');$('#generatedCode').innerHTML=`New demo code for <b>${esc(item.name)}</b><br>Learner ID: <code>${esc(id)}</code><br>Access code: <code>${esc(code)}</code><br><small>Copy and provide this privately. Demo only.</small>`;
  $('#codeList').textContent=`${codes.length} code(s) generated in this browser session.`;e.target.reset();
 });
-$('#questionForm').addEventListener('submit',e=>{
- e.preventDefault();if(!currentUser||currentUser.role==='staff'){$('#questionMsg').textContent='Please sign in with a learner account before asking a question.';return;}
- const f=$('#questionAttachment').files[0];questions.unshift({name:currentUser.name,id:currentUser.id,className:currentUser.className,subject:$('#questionSubject').value,text:$('#questionText').value.trim(),attachment:f?.name||'',reply:''});
- $('#questionMsg').textContent='Your question has been added to the local demo inbox for the teacher.';e.target.reset();renderQuestions();
+$('#questionForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (!currentUser || currentUser.role !== 'learner') { $('#questionMsg').textContent = 'Please sign in as a learner to ask a question.'; return; }
+  const text = $('#questionText').value.trim();
+  const subject = $('#questionSubject').value;
+  if (!subject || !text) { $('#questionMsg').textContent = 'Choose a subject and type your question.'; return; }
+  $('#questionMsg').textContent = 'Sending...';
+  try {
+    await callFn({ action: 'ask-question', admissionNumber: currentUser.id, code: currentUser.code, subject, text });
+    $('#questionMsg').textContent = 'Sent. Your teacher\'s answer will appear below.';
+    e.target.reset();
+    await loadMyQuestions();
+  } catch (err) {
+    $('#questionMsg').textContent = err.message;
+  }
 });
-function renderQuestions(){const box=$('#staffQuestionList');if(!box)return;if(!questions.length){box.innerHTML='<p class="empty">No demo questions have been submitted yet.</p>';return;}box.innerHTML=questions.map((q,i)=>`<article class="question-item"><b>${esc(q.subject)} · ${esc(q.className)}</b><p>${esc(q.text)}</p><small>From ${esc(q.name)} (${esc(q.id)}) ${q.attachment?' · '+esc(q.attachment):''}</small><label>Teacher reply<textarea data-reply="${i}" rows="2" placeholder="Write your answer...">${esc(q.reply)}</textarea></label><button class="btn btn-primary" data-save-reply="${i}">Save demo reply</button></article>`).join('');box.querySelectorAll('[data-save-reply]').forEach(b=>b.addEventListener('click',()=>{questions[+b.dataset.saveReply].reply=box.querySelector(`[data-reply="${b.dataset.saveReply}"]`).value;alert('Reply saved in this demo session.');}));}
+async function callFn(payload){
+  const res = await fetch(LOGIN_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'apikey': PUBLIC_KEY, 'Authorization': 'Bearer ' + PUBLIC_KEY },
+    body: JSON.stringify(payload)
+  });
+  const out = await res.json();
+  if (!res.ok) throw new Error(out.error || 'Something went wrong.');
+  return out;
+}
+async function loadMyQuestions(){
+  const out = await callFn({ action: 'my-questions', admissionNumber: currentUser.id, code: currentUser.code });
+  showMyQuestions(out.questions);
+}
+function showMyQuestions(list){
+  const box = $('#myQuestions');
+  if (!box) return;
+  if (!list.length) { box.innerHTML = '<p class="empty">You have not asked any questions yet.</p>'; return; }
+  box.innerHTML = list.map(q => {
+    const answers = (q.teacher_answers || []).map(x => esc(x.answer_text)).join('<br>');
+    return `<article class="question-item"><b>${esc(q.subject)}</b><p>${esc(q.question_text)}</p>` +
+      (answers ? `<div class="answer"><b>Teacher:</b> ${answers}</div>` : '<small>Waiting for a teacher reply.</small>') +
+      `</article>`;
+  }).join('');
+}
 $('#quizForm').addEventListener('submit',e=>{e.preventDefault();if(!isStaff())return;quizzes.unshift({title:$('#quizTitle').value,className:$('#quizClass').value,question:$('#quizQuestion').value,options:[$('#optA').value,$('#optB').value,$('#optC').value],correct:+$('#correctOpt').value});e.target.reset();alert('Demo quiz published.');renderQuizzes();});
 function renderQuizzes(){const box=$('#quizList');if(!currentUser){box.innerHTML='<div class="empty-state">Sign in to access practice activities.</div>';return;}const list=quizzes.filter(q=>currentUser.role==='staff'||currentUser.className==='External learner'||q.className===currentUser.className);if(!list.length){box.innerHTML='<div class="empty-state">No practice activities are available for this class yet.</div>';return;}box.innerHTML=list.map((q,i)=>`<article class="quiz-card"><span class="resource-tag">${esc(q.className)} · PRACTICE</span><h3>${esc(q.title)}</h3><p>${esc(q.question)}</p>${q.options.map((o,j)=>`<label><input type="radio" name="quiz-${i}" value="${j}"> ${String.fromCharCode(65+j)}. ${esc(o)}</label>`).join('')}<button class="btn btn-primary" data-check="${i}">Check answer</button><div class="quiz-result" id="result-${i}"></div></article>`).join('');box.querySelectorAll('[data-check]').forEach(b=>b.addEventListener('click',()=>{const i=+b.dataset.check,q=list[i],selected=box.querySelector(`input[name="quiz-${i}"]:checked`);$('#result-'+i).textContent=!selected?'Choose an answer first.':+selected.value===q.correct?'Correct! Well done.':'Not quite. Review your notes and try again.';}));}
 function isStaff(){if(currentUser?.role!=='staff'){alert('Staff demonstration login required.');return false;}return true;}
