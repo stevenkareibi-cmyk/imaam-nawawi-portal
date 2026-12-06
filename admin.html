@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Admin · Imaam Nawawi Portal</title>
+<style>
+  :root { --green:#1b7a4f; --ink:#13293d; --muted:#5b6b78; --bg:#f5f8f6; --card:#fff; --line:#d7e2dc; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background:var(--bg); color:var(--ink); font-size:18px; line-height:1.5; }
+  main { max-width: 520px; margin: 0 auto; padding: 20px 16px 48px; }
+  h1 { font-size: 1.6rem; margin: .5rem 0 .25rem; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:20px; margin-top:16px; }
+  label { display:block; font-weight:600; margin-top:14px; }
+  input, select { width:100%; font-size:18px; padding:12px; margin-top:6px; border:1px solid var(--line); border-radius:10px; background:#fff; }
+  button { width:100%; font-size:19px; font-weight:700; padding:14px; margin-top:18px; border:0; border-radius:12px; background:var(--green); color:#fff; cursor:pointer; }
+  button:disabled { opacity:.6; }
+  .secondary { background:#fff; color:var(--green); border:2px solid var(--green); }
+  .msg { margin-top:14px; font-size:17px; min-height:1.4em; }
+  .error { color:#a31d1d; }
+  .ok { color:var(--green); }
+  .code-box { text-align:center; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 2rem; font-weight: 800; letter-spacing: .08em; background:#eef7f2; border:2px dashed var(--green); border-radius:12px; padding:18px; margin-top:14px; word-break: break-all; }
+  .hint { color:var(--muted); font-size:16px; }
+  .hidden { display:none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Admin: create access code</h1>
+  <p class="hint">Sign in, then create a code for a learner.</p>
+
+  <section id="signinBox" class="card">
+    <label for="email">Email</label>
+    <input id="email" type="email" autocomplete="username" placeholder="your email">
+    <label for="password">Password</label>
+    <input id="password" type="password" autocomplete="current-password" placeholder="your password">
+    <button id="signInBtn">Sign in</button>
+    <div id="signInMsg" class="msg"></div>
+  </section>
+
+  <section id="codeBox" class="card hidden">
+    <p class="ok" style="margin:0"><strong>Signed in.</strong> <button id="signOutBtn" class="secondary" style="width:auto;padding:6px 12px;font-size:15px;margin:0 0 0 8px">Sign out</button></p>
+
+    <form id="codeForm">
+      <label for="name">Learner's full name</label>
+      <input id="name" required>
+
+      <label for="admissionNumber">Admission number or learner ID</label>
+      <input id="admissionNumber" required placeholder="e.g. INP/2026/045">
+
+      <label for="className">Class</label>
+      <select id="className">
+        <option>P1</option><option>P2</option><option>P3</option><option>P4</option>
+        <option>P5</option><option>P6</option><option>P7</option><option>External learner</option>
+      </select>
+
+      <label for="accountType">Account type</label>
+      <select id="accountType">
+        <option value="school">School pupil</option>
+        <option value="external">Outside learner</option>
+      </select>
+
+      <label for="days">Code valid for (days)</label>
+      <input id="days" type="number" min="1" max="730" value="90" required>
+
+      <button id="createBtn" type="submit">Generate code</button>
+    </form>
+
+    <div id="result" class="hidden">
+      <p><strong>New code for <span id="resName"></span>:</strong></p>
+      <div id="resCode" class="code-box"></div>
+      <p class="hint" id="resInfo"></p>
+      <p class="hint">Copy this code now and send it to the learner. It is shown only once.</p>
+      <button id="copyBtn" class="secondary">Copy code</button>
+      <button id="nextBtn">Create another code</button>
+    </div>
+    <div id="codeMsg" class="msg"></div>
+  </section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+  // PASTE the "anon public" key here (Supabase > Project Settings > API Keys). Never paste the service_role key.
+  const SUPABASE_URL = "https://nyzplzcvefshkqtvmkhk.supabase.co";
+  const SUPABASE_ANON_KEY = "sb_publishable_g9pcf63ZNtVjAWRgqzOiGA_Lsz3VNz4";
+  const CREATE_CODE_URL = SUPABASE_URL + "/functions/v1/dynamic-task";
+
+  const db = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  const $ = (id) => document.getElementById(id);
+
+  function show(id, on) { $(id).classList.toggle("hidden", !on); }
+
+  async function refreshView() {
+    const { data } = await db.auth.getSession();
+    show("signinBox", !data.session);
+    show("codeBox", !!data.session);
+  }
+
+  $("signInBtn").addEventListener("click", async () => {
+    $("signInMsg").textContent = "Signing in...";
+    $("signInMsg").className = "msg";
+    const { error } = await db.auth.signInWithPassword({
+      email: $("email").value.trim(),
+      password: $("password").value,
+    });
+    if (error) {
+      $("signInMsg").textContent = "Sign-in failed. Check the email and password.";
+      $("signInMsg").className = "msg error";
+      return;
+    }
+    $("password").value = "";
+    refreshView();
+  });
+
+  $("signOutBtn").addEventListener("click", async () => {
+    await db.auth.signOut();
+    show("result", false);
+    refreshView();
+  });
+
+  $("codeForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    $("createBtn").disabled = true;
+    $("codeMsg").textContent = "Creating code...";
+    $("codeMsg").className = "msg";
+    show("result", false);
+
+    const { data: sess } = await db.auth.getSession();
+    if (!sess.session) { refreshView(); return; }
+
+    try {
+      const res = await fetch(CREATE_CODE_URL, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": "Bearer " + sess.session.access_token,
+          "apikey": SUPABASE_ANON_KEY,
+        },
+        body: JSON.stringify({
+          name: $("name").value,
+          admissionNumber: $("admissionNumber").value,
+          className: $("className").value,
+          accountType: $("accountType").value,
+          days: $("days").value,
+        }),
+      });
+      const out = await res.json();
+      if (!res.ok) throw new Error(out.error || "Could not create the code.");
+
+      $("resName").textContent = out.name;
+      $("resCode").textContent = out.code;
+      $("resInfo").textContent = "Valid until " + new Date(out.expires_at).toLocaleDateString() + ". Learner ID: " + out.admission_number;
+      $("codeMsg").textContent = "";
+      show("result", true);
+      $("codeForm").reset();
+      $("days").value = "90";
+    } catch (err) {
+      $("codeMsg").textContent = err.message;
+      $("codeMsg").className = "msg error";
+    } finally {
+      $("createBtn").disabled = false;
+    }
+  });
+
+  $("copyBtn").addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText($("resCode").textContent); $("copyBtn").textContent = "Copied"; }
+    catch { $("copyBtn").textContent = "Select the code and copy it"; }
+  });
+
+  $("nextBtn").addEventListener("click", () => { show("result", false); $("copyBtn").textContent = "Copy code"; });
+
+  refreshView();
+</script>
+</body>
+</html>
