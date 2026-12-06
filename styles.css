@@ -14,5 +14,5 @@
 .contact-links a { text-decoration: none; }
 
 /* Homepage photo of pupils in uniform */
-.hero-photo { width: 100%; height: auto; border-radius: 12px; display: block; object-fit: cover; }
-.hero-visual-cards { display: contents; }
+.photo-section { padding-top: 1.5rem; padding-bottom: 1.5rem; }
+.hero-photo { display: block; width: 100%; max-width: 560px; height: auto; margin: 0 auto; border-radius: 12px; }
