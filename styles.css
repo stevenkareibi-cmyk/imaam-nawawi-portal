@@ -12,3 +12,7 @@
 .contact-steps li + li { margin-top: .35rem; }
 .contact-links { display: flex; flex-wrap: wrap; gap: .75rem; margin: 1rem 0 .5rem; }
 .contact-links a { text-decoration: none; }
+
+/* Homepage photo of pupils in uniform */
+.hero-photo { width: 100%; height: auto; border-radius: 12px; display: block; object-fit: cover; }
+.hero-visual-cards { display: contents; }
